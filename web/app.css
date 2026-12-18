@@ -1,0 +1,104 @@
+@font-face {
+  font-family: "JetBrainsMono Nerd Font Mono";
+  src: url("/fonts/jetbrains-mono-nerd-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrainsMono Nerd Font Mono";
+  src: url("/fonts/jetbrains-mono-nerd-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+* { box-sizing: border-box; }
+
+:root { --terminal-background: #ffffff; }
+
+@media (prefers-color-scheme: dark) {
+  :root { --terminal-background: #101624; }
+}
+
+html { overflow: hidden; }
+
+body {
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  font: 14px system-ui, sans-serif;
+}
+
+header, footer, .identity, .controls, .connection {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+header, footer {
+  justify-content: space-between;
+  padding: 0.75rem clamp(0.75rem, 2.5vw, 1.5rem);
+}
+
+header {
+  min-height: 3.75rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+h1 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.prompt {
+  color: var(--color-primary);
+  font: 700 1rem ui-monospace, monospace;
+}
+
+.connection { gap: 0.5rem; }
+
+#terminal {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0.75rem;
+  background: var(--terminal-background);
+}
+
+#terminal-grid { height: 100%; }
+
+#terminal-grid .xterm-viewport { overflow-x: hidden; }
+
+footer {
+  border-top: 1px solid var(--color-base-300);
+  font-size: 0.75rem;
+}
+
+#dimensions {
+  flex-shrink: 0;
+  font-family: ui-monospace, monospace;
+}
+
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  body { grid-template-rows: auto minmax(0, 1fr); }
+  header {
+    min-height: 2.75rem;
+    padding-block: 0.375rem;
+  }
+  .controls { gap: 0.375rem; }
+  #terminal { padding: 0.375rem 0.5rem; }
+  footer { display: none; }
+}

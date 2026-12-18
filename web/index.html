@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>swd · Shared terminal</title>
+  <link rel="stylesheet" href="/daisyui.css">
+  <link rel="stylesheet" href="/xterm.css">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/xterm.js" defer></script>
+  <script src="/fit.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="identity">
+      <span class="prompt" aria-hidden="true">&gt;_</span>
+      <h1 id="heading">Shared terminal</h1>
+    </div>
+    <div class="controls">
+      <span class="connection" role="status">
+        <span id="indicator" class="status status-warning" aria-hidden="true"></span>
+        <span id="state">Connecting</span>
+      </span>
+      <button id="connection-button" class="btn btn-sm" disabled>Connect</button>
+      <button id="language-button" class="btn btn-sm btn-ghost" lang="zh-CN" aria-label="切换到中文">中文</button>
+    </div>
+  </header>
+  <main id="terminal" aria-labelledby="heading">
+    <div id="terminal-grid"></div>
+  </main>
+  <footer>
+    <span id="session-note">The session keeps running after you close this page.</span>
+    <span id="dimensions"></span>
+  </footer>
+</body>
+</html>
