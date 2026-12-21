@@ -18,6 +18,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
+use flate2::{Compression, write::ZlibEncoder};
 use futures_util::{SinkExt, StreamExt};
 use nix::{ifaddrs::getifaddrs, net::if_::InterfaceFlags};
 use subtle::ConstantTimeEq;
@@ -26,6 +27,7 @@ use tokio::{
     sync::{Notify, Semaphore},
     time,
 };
+use tower_http::compression::CompressionLayer;
 
 use crate::{
     NAME, Serve, local,
@@ -66,6 +68,7 @@ pub async fn run(options: Serve) -> Result<()> {
     let app = Router::new()
         .route("/", get(|| async { Html(include_str!("../web/index.html")) }))
         .route("/connect", get(connect))
+        .route("/status", get(web_status))
         .merge(assets())
         .layer(middleware::from_fn(move |request: axum::extract::Request, next: middleware::Next| {
             let allowed = browser_origin(request.headers(), listen).is_some();
@@ -86,6 +89,7 @@ pub async fn run(options: Serve) -> Result<()> {
                 response
             }
         }))
+        .layer(CompressionLayer::new())
         .with_state(session);
 
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
@@ -175,7 +179,7 @@ fn random_token() -> Result<String> {
 
 async fn connect(
     State(session): State<WebSession>,
-    Query(size): Query<Size>,
+    Query(query): Query<WebConnectQuery>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -189,6 +193,10 @@ async fn connect(
     if !authenticated || origin.is_none() || origin != expected.as_deref() {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let size = Size {
+        cols: query.cols,
+        rows: query.rows,
+    };
     if !size.valid() {
         return StatusCode::BAD_REQUEST.into_response();
     }
@@ -200,18 +208,56 @@ async fn connect(
         .max_frame_size(128 * 1024)
         .on_upgrade(move |socket| async move {
             let _permit = permit;
-            web_attach(socket, session.pty, size).await;
+            web_attach(socket, session.pty, size, query.force).await;
         })
 }
 
-async fn web_attach(socket: WebSocket, pty: Arc<pty::Session>, size: Size) {
+#[derive(serde::Deserialize)]
+struct WebConnectQuery {
+    cols: u16,
+    rows: u16,
+    #[serde(default)]
+    force: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct StatusQuery {
+    key: String,
+}
+
+async fn web_status(
+    State(session): State<WebSession>,
+    Query(query): Query<StatusQuery>,
+) -> Response {
+    let expected = session.protocol.strip_prefix("swd.").unwrap_or_default();
+    if !bool::from(query.key.as_bytes().ct_eq(expected.as_bytes())) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    (
+        StatusCode::OK,
+        if session.pty.occupied() {
+            "occupied"
+        } else {
+            "free"
+        },
+    )
+        .into_response()
+}
+
+async fn web_attach(mut socket: WebSocket, pty: Arc<pty::Session>, size: Size, force: bool) {
     let Some(View {
         lease,
         snapshot,
         layout,
         mut events,
-    }) = pty.connect(false, size)
+    }) = pty.connect(false, force, size)
     else {
+        let _ = socket
+            .send(Message::Close(Some(CloseFrame {
+                code: 4001,
+                reason: "session occupied".into(),
+            })))
+            .await;
         return;
     };
     let (mut sender, mut receiver) = socket.split();
@@ -229,12 +275,14 @@ async fn web_attach(socket: WebSocket, pty: Arc<pty::Session>, size: Size) {
     let send = async {
         sender.send(layout_message(layout)).await?;
         for chunk in snapshot.chunks(8192) {
-            sender.send(Message::Binary(chunk.to_vec().into())).await?;
+            sender.send(compress_terminal(chunk).into()).await?;
         }
         while let Ok(event) = events.recv().await {
             let message = match event {
+                Event::Replaced(id) if id != lease.id => break,
+                Event::Replaced(_) => continue,
                 Event::Layout(layout) => layout_message(layout),
-                Event::Data(bytes) => Message::Binary(bytes),
+                Event::Data(bytes) => compress_terminal(&bytes),
             };
             if !matches!(
                 time::timeout(Duration::from_secs(5), sender.send(message)).await,
@@ -274,6 +322,21 @@ async fn web_attach(socket: WebSocket, pty: Arc<pty::Session>, size: Size) {
             })))).await;
         }
         _ = receive => {}
+    }
+}
+
+fn compress_terminal(bytes: &[u8]) -> Message {
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+    if encoder.write_all(bytes).is_ok()
+        && let Ok(compressed) = encoder.finish()
+        && compressed.len() + 1 < bytes.len() + 1
+    {
+        let mut frame = Vec::with_capacity(compressed.len() + 4);
+        frame.extend_from_slice(b"SWD\x01");
+        frame.extend_from_slice(&compressed);
+        Message::Binary(frame.into())
+    } else {
+        Message::Binary(bytes.to_vec().into())
     }
 }
 

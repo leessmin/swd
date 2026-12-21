@@ -16,13 +16,13 @@ pub fn command() -> Command {
             "{about-section}用法：{usage}\n\n命令：\n{subcommands}\n\n选项：\n{options}{after-help}",
         )
         .after_help(
-            "用 ls（或 -ls）列出会话，用 -r NAME 恢复会话。\n设置 SWD_LANG=en 可查看英文帮助。",
+            "新建会话默认使用随机生成的 5 位小写字母作为名称；用 -n/--name NAME 指定名称。\n用 ls（或 -ls）列出会话，用 -r NAME 恢复会话。\n设置 SWD_LANG=en 可查看英文帮助。",
         )
         .disable_version_flag(true)
         .arg(Arg::new("version").short('V').long("version").action(ArgAction::Version).help("显示版本"))
         .mut_subcommand("new", |cmd| {
             with_help(cmd, "创建会话并接入当前终端（默认命令）", true)
-                .mut_arg("name", |arg| arg.help("会话名称"))
+                .mut_arg("name", |arg| arg.help("会话名称（默认随机生成 5 位小写字母）"))
                 .mut_arg("bind", |arg| {
                     arg.help("网页终端的 IPv4 监听地址（默认 0.0.0.0）")
                 })
@@ -34,7 +34,8 @@ pub fn command() -> Command {
         })
         .mut_subcommand("ls", |cmd| with_help(cmd, "列出运行中的会话", false))
         .mut_subcommand("attach", |cmd| {
-            with_session_help(cmd, "按名称或完整 ID 恢复会话")
+            with_session_help(cmd, "恢复会话；已占用时加 -f 强制接管")
+                .mut_arg("force", |arg| arg.help("强制接管已连接的会话"))
         })
         .mut_subcommand("link", |cmd| {
             with_session_help(cmd, "打印运行中会话的网页链接")

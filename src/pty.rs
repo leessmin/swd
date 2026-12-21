@@ -83,6 +83,7 @@ pub struct Layout {
 pub enum Event {
     Data(axum::body::Bytes),
     Layout(Layout),
+    Replaced(u64),
 }
 
 struct Client {
@@ -122,6 +123,10 @@ pub struct Lease {
 }
 
 impl Session {
+    pub fn occupied(&self) -> bool {
+        !self.display.lock().unwrap().clients.is_empty()
+    }
+
     pub fn spawn(program: Vec<OsString>, size: Size) -> Result<(Arc<Self>, Child)> {
         let flags = OFlag::O_RDWR | OFlag::O_NOCTTY | OFlag::O_CLOEXEC;
         let master = posix_openpt(flags | OFlag::O_NONBLOCK).context("open a pseudo-terminal")?;
@@ -216,13 +221,17 @@ impl Session {
         }
     }
 
-    pub fn connect(self: &Arc<Self>, local: bool, size: Size) -> Option<View> {
+    pub fn connect(self: &Arc<Self>, local: bool, force: bool, size: Size) -> Option<View> {
         let mut state = self.display.lock().unwrap();
-        if local && state.clients.iter().any(|client| client.local) {
+        if !force && !state.clients.is_empty() {
             return None;
         }
         let id = state.next_id;
         state.next_id += 1;
+        // A session has one controlling terminal. Tell its previous attachment to
+        // close before installing the new reader/writer.
+        let _ = self.events.send(Event::Replaced(id));
+        state.clients.clear();
         let startup = state
             .startup
             .take()
@@ -304,6 +313,9 @@ impl Session {
 
 impl Lease {
     pub async fn write(&self, mut bytes: &[u8]) -> io::Result<()> {
+        if !self.session.display.lock().unwrap().clients.iter().any(|client| client.id == self.id) {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
         let _guard = self.session.input.lock().await;
         while !bytes.is_empty() {
             let count = self

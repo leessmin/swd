@@ -114,7 +114,12 @@ async fn handle(
             std::future::pending::<()>().await;
             Ok(())
         }
+        b'Q' => {
+            socket.write_u8(u8::from(session.occupied())).await?;
+            Ok(())
+        }
         b'A' => {
+            let force = socket.read_u8().await? != 0;
             let size = timeout(Duration::from_secs(2), read_size(&mut socket)).await??;
             ensure!(size.valid(), "invalid terminal size");
             let Some(View {
@@ -122,7 +127,7 @@ async fn handle(
                 snapshot,
                 mut events,
                 ..
-            }) = session.connect(true, size)
+            }) = session.connect(true, force, size)
             else {
                 socket.write_u8(1).await?;
                 return Ok(());
@@ -153,8 +158,10 @@ async fn handle(
             let output = async {
                 outgoing.write_all(&snapshot).await?;
                 while let Ok(event) = events.recv().await {
-                    if let Event::Data(bytes) = event {
-                        outgoing.write_all(&bytes).await?;
+                    match event {
+                        Event::Data(bytes) => outgoing.write_all(&bytes).await?,
+                        Event::Replaced(id) if id != lease.id => break,
+                        _ => {}
                     }
                 }
                 Ok(())
@@ -181,6 +188,21 @@ pub fn links(id: &str) -> Result<String> {
         "session {id} does not support looking up web links; use its original startup output"
     );
     Ok(links)
+}
+
+pub fn occupied(id: &str) -> Result<bool> {
+    let mut socket = connect(id)?;
+    socket.set_read_timeout(Some(Duration::from_secs(2)))?;
+    socket.write_all(b"Q")?;
+    let mut reply = [0];
+    match socket.read(&mut reply) {
+        Ok(1) => Ok(reply[0] != 0),
+        // A daemon started by an older swd binary does not know the status
+        // request and closes the socket. Treat that state conservatively.
+        Ok(0) => Ok(true),
+        Ok(_) => unreachable!(),
+        Err(error) => Err(error).context("read session attachment status"),
+    }
 }
 
 pub fn stop(id: &str) -> Result<()> {
@@ -214,7 +236,7 @@ fn connect(id: &str) -> Result<StdStream> {
 }
 
 #[tokio::main(flavor = "current_thread")]
-pub async fn attach(id: &str) -> Result<()> {
+pub async fn attach(id: &str, force: bool) -> Result<()> {
     ensure!(
         io::stdin().is_terminal() && io::stdout().is_terminal(),
         "attach requires a terminal"
@@ -235,11 +257,12 @@ pub async fn attach(id: &str) -> Result<()> {
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut quit = signal(SignalKind::quit())?;
 
-    let size = encode_size(b'A', Size::read(fd.as_raw_fd()));
+    let mut size = vec![b'A', u8::from(force)];
+    size.extend_from_slice(&encode_size(b'R', Size::read(fd.as_raw_fd()))[1..]);
     socket.write_all(&size).await?;
     ensure!(
         timeout(Duration::from_secs(3), socket.read_u8()).await?? == 0,
-        "the session already has a local terminal attached"
+        "the session is already attached; use -f to take it over"
     );
     let tty = RawTty::new(fd)?;
     let (mut incoming, mut outgoing) = socket.into_split();

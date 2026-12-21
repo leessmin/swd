@@ -8,9 +8,11 @@ anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }
 clap = { version = "4", features = ["derive"] }
 futures-util = "0.3"
+flate2 = "1"
 getrandom = "0.4"
 nix = { version = "0.31", features = ["fs", "net", "term"] }
 serde = { version = "1", features = ["derive"] }
 subtle = "2"
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
+tower-http = { version = "0.6", features = ["compression-gzip"] }
 vt100 = "0.18"

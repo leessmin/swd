@@ -19,6 +19,7 @@ const messages = {
     detached: 'Disconnected',
     closed: 'Connection closed',
     failed: 'Connection failed',
+    occupied: 'Session in use',
     missingKey: 'Missing access key',
     openFullLink: 'Open the full link printed by swd.',
     connect: 'Connect',
@@ -28,6 +29,7 @@ const messages = {
     switchLanguage: 'Switch to English',
     promptLabel: 'Terminal input',
     tooMuchOutput: 'Too much output to announce. Navigate to rows manually to read it.',
+    occupiedPrompt: 'This session is already in use. Take it over and disconnect the current terminal?',
   },
   zh: {
     lang: 'zh-CN',
@@ -38,6 +40,7 @@ const messages = {
     detached: '已断开',
     closed: '连接已关闭',
     failed: '连接失败',
+    occupied: '会话占用中',
     missingKey: '缺少访问密钥',
     openFullLink: '请打开 swd 输出的完整链接。',
     connect: '连接',
@@ -47,6 +50,7 @@ const messages = {
     switchLanguage: '切换到中文',
     promptLabel: '终端输入',
     tooMuchOutput: '输出过多，无法逐条播报。请手动浏览终端中的各行。',
+    occupiedPrompt: '此会话正在使用中。是否抢占并断开当前终端？',
   },
 };
 const languageKey = 'swd-language';
@@ -191,10 +195,26 @@ function sendSize() {
   }
 }
 
-function connect() {
+async function connect() {
   if (!/^[0-9a-f]{64}$/.test(token)) {
     showState('missingKey', 'error');
     showLinkHint();
+    return;
+  }
+  let force = false;
+  try {
+    const status = await fetch('/status?key=' + encodeURIComponent(token), { cache: 'no-store' });
+    if (!status.ok) throw new Error('status unavailable');
+    if ((await status.text()) === 'occupied') {
+      const prompt = messages[language].occupiedPrompt;
+      if (!window.confirm(prompt)) {
+        showState('occupied', 'warning', 'reconnect');
+        return;
+      }
+      force = true;
+    }
+  } catch {
+    showState('failed', 'warning', 'reconnect');
     return;
   }
   const { cols, rows } = viewportSize();
@@ -204,11 +224,13 @@ function connect() {
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   url.searchParams.set('cols', cols);
   url.searchParams.set('rows', rows);
+  if (force) url.searchParams.set('force', 'true');
 
   const connection = new WebSocket(url, 'swd.' + token);
   socket = connection;
   let connected = false;
   let detached = false;
+  let incoming = Promise.resolve();
   connection.binaryType = 'arraybuffer';
   connection.onopen = () => {
     connected = true;
@@ -220,7 +242,15 @@ function connect() {
   };
   connection.onmessage = (event) => {
     if (typeof event.data !== 'string') {
-      terminal.write(new Uint8Array(event.data));
+      incoming = incoming.then(async () => {
+        const frame = new Uint8Array(event.data);
+        if (frame.length >= 4 && frame[0] === 0x53 && frame[1] === 0x57 && frame[2] === 0x44 && frame[3] === 1) {
+          const stream = new Blob([frame.subarray(4)]).stream().pipeThrough(new DecompressionStream('deflate'));
+          terminal.write(new Uint8Array(await new Response(stream).arrayBuffer()));
+        } else {
+          terminal.write(frame);
+        }
+      }).catch(() => connection.close());
       return;
     }
     const layout = /^size (\d+) (\d+) ([01])$/.exec(event.data);

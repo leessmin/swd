@@ -30,6 +30,7 @@ You can also run `cargo run` directly from the project directory. On startup, sw
 ### Create and manage sessions
 
 ```sh
+swd new                               # Start a session with a random five-letter name
 swd new --name work                   # Start a named session
 swd new --name logs -- journalctl -f  # Run a specific command in a session
 swd ls                               # List active sessions

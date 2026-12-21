@@ -24,7 +24,7 @@ const SESSION_NAMESPACES: [&str; 2] = [NAME, "web_ssh"];
 #[command(
     version,
     about = "Share a background terminal session locally and on the web",
-    after_help = "Use ls (or -ls) to list sessions and -r NAME to resume one."
+    after_help = "New sessions use a random five-letter name by default; use -n/--name NAME to choose a name.\nUse ls (or -ls) to list sessions and -r NAME to resume one."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -40,7 +40,12 @@ enum Action {
     List,
     /// Resume a session by name or full ID
     #[command(short_flag = 'r')]
-    Attach { session: String },
+    Attach {
+        session: String,
+        /// Take over a session that already has an attached terminal
+        #[arg(short, long)]
+        force: bool,
+    },
     /// Print the web links for a running session
     Link { session: String },
     /// Close a session and its web link
@@ -51,9 +56,9 @@ enum Action {
 
 #[derive(Args, Default)]
 struct New {
-    /// Session name
-    #[arg(short, long, default_value = "shell", value_parser = parse_name)]
-    name: String,
+    /// Session name (defaults to five random lowercase letters)
+    #[arg(short, long, value_parser = parse_name)]
+    name: Option<String>,
     /// IPv4 listen address for the web terminal (defaults to 0.0.0.0)
     #[arg(long)]
     bind: Option<Ipv4Addr>,
@@ -95,7 +100,7 @@ fn main() -> Result<()> {
     {
         Some(Action::New(options)) => start(options),
         Some(Action::List) => list_sessions(),
-        Some(Action::Attach { session }) => local::attach(&resolve_session(&session)?),
+        Some(Action::Attach { session, force }) => local::attach(&resolve_session(&session)?, force),
         Some(Action::Link { session }) => {
             let links = local::links(&resolve_session(&session)?)?;
             io::stdout().write_all(links.as_bytes())?;
@@ -109,14 +114,15 @@ fn main() -> Result<()> {
             }
             result
         }
-        None => start(New {
-            name: "shell".into(),
-            ..New::default()
-        }),
+        None => start(New::default()),
     }
 }
 
 fn start(options: New) -> Result<()> {
+    let name = match options.name.clone() {
+        Some(name) => name,
+        None => random_session_name()?,
+    };
     let executable = env::current_exe()?;
     let attach = !options.detach && io::stdin().is_terminal() && io::stdout().is_terminal();
     let size = if attach {
@@ -128,7 +134,7 @@ fn start(options: New) -> Result<()> {
     command
         .args([
             "serve",
-            &options.name,
+            &name,
             &options.bind.unwrap_or(Ipv4Addr::UNSPECIFIED).to_string(),
             &options.port.to_string(),
             &size.cols.to_string(),
@@ -179,9 +185,18 @@ fn start(options: New) -> Result<()> {
     stdout.flush()?;
     drop(stdout);
     if attach {
-        return local::attach(session);
+        return local::attach(session, false);
     }
     Ok(())
+}
+
+fn random_session_name() -> Result<String> {
+    let mut bytes = [0_u8; 5];
+    getrandom::fill(&mut bytes).context("generate a session name")?;
+    Ok(bytes
+        .into_iter()
+        .map(|byte| char::from(b'a' + byte % 26))
+        .collect())
 }
 
 fn parse_name(name: &str) -> Result<String, String> {
@@ -201,10 +216,11 @@ fn list_sessions() -> Result<()> {
     if sessions.is_empty() {
         println!("No active sessions.");
     } else {
-        println!("{:<32} SESSION", "NAME");
+        println!("{:<32} {:<8} SESSION", "NAME", "STATUS");
         for session in sessions {
             let name = session_name(&session).expect("validated session ID");
-            println!("{name:<32} {session}");
+            let status = if local::occupied(&session)? { "IN USE" } else { "FREE" };
+            println!("{name:<32} {status:<8} {session}");
         }
     }
     Ok(())

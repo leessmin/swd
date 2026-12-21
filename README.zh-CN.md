@@ -30,10 +30,12 @@ swd
 ### 创建并管理会话
 
 ```sh
-swd new --name work                   # 创建命名会话
+swd new                               # 创建随机 5 位小写字母名称的会话
+swd new --name work                   # 创建指定名称的会话
 swd new --name logs -- journalctl -f  # 在会话中运行指定命令
 swd ls                               # 列出运行中的会话
 swd -r work                          # 在当前终端恢复会话
+swd -r -f work                       # 强制接管已占用的会话
 swd link work                        # 找回完整网页链接
 swd stop work                        # 结束会话并关闭网页服务
 ```
