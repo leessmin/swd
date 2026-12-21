@@ -1,0 +1,12 @@
+pkgname=swd
+pkgver=${VERSION:?}
+pkgrel=1
+pkgdesc='Shared Linux terminal sessions for the local terminal and browser'
+arch=('x86_64')
+url='https://github.com/leessmin/swd'
+depends=('glibc' 'libgcc')
+options=('!strip' '!debug')
+
+package() {
+    cp -a "$startdir/payload/." "$pkgdir/"
+}

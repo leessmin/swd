@@ -4,7 +4,19 @@
 
 在 Linux 上启动一个后台终端会话，然后从当前终端和浏览器接入。两边共享同一个 Shell、工作目录和运行中的程序。每个会话由独立的后台进程托管，断开连接后仍可重新接入。网页资源随 Rust 二进制一起打包。
 
-## 快速开始
+## 安装发行包
+
+从 [GitHub Releases](https://github.com/leessmin/swd/releases) 下载对应发行版的 x86-64 安装包。
+
+| 发行版 | 包格式 | 安装命令 |
+| --- | --- | --- |
+| Arch Linux | `.pkg.tar.zst` | `sudo pacman -U ./swd-*-x86_64.pkg.tar.zst` |
+| Debian 12 或更新版本 | `.deb` | `sudo apt install ./swd_*_amd64.deb` |
+| RHEL 9 及其兼容发行版 | `.rpm` | `sudo dnf install ./swd-*.el9.x86_64.rpm` |
+
+每个版本附带 `SHA256SUMS`，可用于校验三个发行包。
+
+## 从源码运行
 
 在装有 Rust 和 Cargo 的 Linux 机器上，从项目目录运行以下命令。
 
@@ -71,3 +83,7 @@ cargo run -- --help
 ## 内置网页资源
 
 [`web/vendor`](web/vendor) 包含 xterm.js 5.5.0、Fit Addon 0.10.0、daisyUI 5.5.19 的 Light 和 Night 主题及 Button 和 Status 样式，以及 JetBrainsMono Nerd Font Mono 3.5.1 的常规和粗体 WOFF2 字体。资源随二进制一起分发，许可证随供应商文件提供。
+
+## 发布版本
+
+更新并提交 `Cargo.toml` 和 `Cargo.lock` 中的版本号，再推送对应的 `vX.Y.Z` 标签。[发布工作流](.github/workflows/release.yml) 会为三个发行版打包，在各自的容器内验证安装，再一起发布。也可以在 Actions 页面手动运行，并从该次运行的 Artifacts 下载测试包。

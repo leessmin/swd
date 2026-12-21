@@ -1,0 +1,100 @@
+name: Linux packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package for ${{ matrix.distro }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: arch
+            image: archlinux:base-devel
+          - distro: debian
+            image: debian:12
+          - distro: el9
+            image: rockylinux:9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate the release version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a stable Cargo version, got $version" >&2
+            exit 1
+          fi
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME must match Cargo version v$version" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build and install the package
+        env:
+          DISTRO: ${{ matrix.distro }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          mkdir -p "${{ runner.temp }}/packages"
+          docker run --rm --platform linux/amd64 \
+            --mount "type=bind,source=$PWD,target=/workspace,readonly" \
+            --mount "type=bind,source=${{ runner.temp }}/packages,target=/dist" \
+            --workdir /workspace "$IMAGE" bash packaging/build.sh "$DISTRO" "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swd-${{ matrix.distro }}-x86_64
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: swd-*-x86_64
+          merge-multiple: true
+          path: packages
+      - name: Publish the packages and checksums
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          files=(
+            "swd-$version-1-x86_64.pkg.tar.zst"
+            "swd_${version}_amd64.deb"
+            "swd-$version-1.el9.x86_64.rpm"
+          )
+          sha256sum "${files[@]}" > SHA256SUMS
+
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            if [[ $draft != true ]]; then
+              echo "Release $GITHUB_REF_NAME is already published."
+              exit 0
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes
+          fi
+
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false

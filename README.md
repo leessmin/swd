@@ -4,7 +4,19 @@
 
 Start a background terminal session on Linux and access it from your current terminal and a browser. Both clients share the same shell, working directory, and running programs. Each session has its own background process, so you can disconnect and reconnect later. The Rust binary includes the web assets.
 
-## Quick start
+## Install a prebuilt package
+
+Download the x86-64 package for your distribution from [GitHub Releases](https://github.com/leessmin/swd/releases).
+
+| Distribution | Package | Install command |
+| --- | --- | --- |
+| Arch Linux | `.pkg.tar.zst` | `sudo pacman -U ./swd-*-x86_64.pkg.tar.zst` |
+| Debian 12 or newer | `.deb` | `sudo apt install ./swd_*_amd64.deb` |
+| RHEL 9 and compatible distributions | `.rpm` | `sudo dnf install ./swd-*.el9.x86_64.rpm` |
+
+Each release includes a `SHA256SUMS` file for checking all three packages.
+
+## Quick start from source
 
 On Linux with Rust and Cargo installed, run these commands from the project directory.
 
@@ -71,3 +83,7 @@ The program uses the first nonempty setting among `LC_ALL`, `LC_MESSAGES`, and `
 ## Bundled web assets
 
 [`web/vendor`](web/vendor) contains xterm.js 5.5.0, Fit Addon 0.10.0, daisyUI 5.5.19 Light and Night themes and Button and Status styles, and regular and bold JetBrainsMono Nerd Font Mono 3.5.1 WOFF2 fonts. The assets ship in the binary, and the vendor files include their license notices.
+
+## Publish a release
+
+Update and commit the version in `Cargo.toml` and `Cargo.lock`. Push a matching tag in the form `vX.Y.Z`. The [release workflow](.github/workflows/release.yml) builds the packages, installs each one in its distribution container, and publishes them together. You can also run the workflow manually from the Actions tab to download test packages as workflow artifacts.
