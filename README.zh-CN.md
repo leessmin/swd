@@ -32,6 +32,7 @@ swd
 ```sh
 swd new                               # 创建随机 5 位小写字母名称的会话
 swd new --name work                   # 创建指定名称的会话
+swd new --name work --bind '#'        # 仅允许服务器本机访问网页端口（SSH 转发时使用）
 swd new --name logs -- journalctl -f  # 在会话中运行指定命令
 swd ls                               # 列出运行中的会话
 swd -r work                          # 在当前终端恢复会话
@@ -55,9 +56,10 @@ swd new --name work --port 3000 --detach
 在另一台设备上，打开打印的、该设备可以访问的服务器 IP 链接。完整链接包含 `#` 后的随机密钥，持有它即可操作该会话。直接访问使用 HTTP，适合可信网络。
 
 如果通过 SSH 转发访问，先在服务器上将监听限制为本机。
+`--bind '#'` 是 `--bind 127.0.0.1` 的简写，只接受服务器本机的连接；`--bind '*'` 是 `--bind 0.0.0.0` 的简写，允许其他设备通过网络访问。由于 `#` 和 `*` 在 Shell 中有特殊含义，使用简写时要加引号。`--bind` 是 `swd new` 的选项，可用 `swd new --help` 查看。
 
 ```sh
-swd new --name work --bind 127.0.0.1 --port 3000 --detach
+swd new --name work --bind '#' --port 3000 --detach
 ```
 
 然后在访问设备上执行以下命令，并打开服务器打印的 `127.0.0.1` 完整链接。

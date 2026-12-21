@@ -59,8 +59,8 @@ struct New {
     /// Session name (defaults to five random lowercase letters)
     #[arg(short, long, value_parser = parse_name)]
     name: Option<String>,
-    /// IPv4 listen address for the web terminal (defaults to 0.0.0.0)
-    #[arg(long)]
+    /// IPv4 listen address: '#' means 127.0.0.1, '*' means 0.0.0.0 (the default)
+    #[arg(long, value_parser = parse_bind)]
     bind: Option<Ipv4Addr>,
     /// Web port (0 selects a free port)
     #[arg(short, long, default_value_t = 0)]
@@ -208,6 +208,16 @@ fn parse_name(name: &str) -> Result<String, String> {
         Ok(name.to_owned())
     } else {
         Err("use 1–32 letters, digits, underscores or hyphens".into())
+    }
+}
+
+fn parse_bind(bind: &str) -> Result<Ipv4Addr, String> {
+    match bind {
+        "#" => Ok(Ipv4Addr::LOCALHOST),
+        "*" => Ok(Ipv4Addr::UNSPECIFIED),
+        _ => bind
+            .parse()
+            .map_err(|_| "use '#', '*', or a valid IPv4 address".into()),
     }
 }
 

@@ -32,6 +32,7 @@ You can also run `cargo run` directly from the project directory. On startup, sw
 ```sh
 swd new                               # Start a session with a random five-letter name
 swd new --name work                   # Start a named session
+swd new --name work --bind '#'        # Allow web access only from the server (for SSH forwarding)
 swd new --name logs -- journalctl -f  # Run a specific command in a session
 swd ls                               # List active sessions
 swd -r work                          # Reattach in the current terminal
@@ -54,9 +55,10 @@ swd new --name work --port 3000 --detach
 On the other device, open a printed link with a server IP address that the device can reach. The complete link includes a random access key after `#`. Anyone with that link can operate the session. Direct connections use HTTP and are suitable for trusted networks.
 
 To access the terminal over an SSH tunnel, first bind to loopback on the server.
+`--bind '#'` is shorthand for `--bind 127.0.0.1`, so the web service accepts connections only from the server itself. `--bind '*'` is shorthand for `--bind 0.0.0.0`, allowing access from other devices. Quote these values because `#` and `*` have special meaning in the shell. `--bind` is an option to `swd new`; see `swd new --help` for the full option list.
 
 ```sh
-swd new --name work --bind 127.0.0.1 --port 3000 --detach
+swd new --name work --bind '#' --port 3000 --detach
 ```
 
 Then run the following command on the client device and open the complete `127.0.0.1` link printed by the server.

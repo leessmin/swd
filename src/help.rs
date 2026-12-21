@@ -24,7 +24,7 @@ pub fn command() -> Command {
             with_help(cmd, "创建会话并接入当前终端（默认命令）", true)
                 .mut_arg("name", |arg| arg.help("会话名称（默认随机生成 5 位小写字母）"))
                 .mut_arg("bind", |arg| {
-                    arg.help("网页终端的 IPv4 监听地址（默认 0.0.0.0）")
+                    arg.help("IPv4 监听地址：'#' 表示 127.0.0.1，'*' 表示 0.0.0.0（默认）")
                 })
                 .mut_arg("port", |arg| arg.help("网页端口（0 表示自动选择可用端口）"))
                 .mut_arg("detach", |arg| arg.help("打印会话信息后直接返回"))
